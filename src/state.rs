@@ -12,7 +12,7 @@
 // └─────────────────────────────────────────────────────────────────────────┘
 
 use crate::config::Config;
-use crate::types::{Insight, Snapshot, TelegramStatus};
+use crate::types::{Insight, Snapshot, TelegramStatus, ChatMessage};
 use chrono::{DateTime, Utc};
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -33,6 +33,8 @@ pub struct AppState {
     pub insights: RwLock<Vec<Insight>>,
     /// Live Telegram bot stats — updated by the Telegram polling loop
     pub telegram_status: RwLock<TelegramStatus>,
+    /// Shared chat history across all channels (Web, Telegram)
+    pub chat_history: RwLock<VecDeque<ChatMessage>>,
 }
 
 impl AppState {
@@ -44,6 +46,7 @@ impl AppState {
             snapshots: RwLock::new(VecDeque::new()),
             insights: RwLock::new(Vec::new()),
             telegram_status: RwLock::new(TelegramStatus::default()),
+            chat_history: RwLock::new(VecDeque::with_capacity(50)),
         })
     }
 
@@ -125,5 +128,21 @@ impl AppState {
     /// Returns a snapshot of the current Telegram status.
     pub async fn get_telegram_status(&self) -> TelegramStatus {
         self.telegram_status.read().await.clone()
+    }
+
+    // ── Shared Chat History ───────────────────────────────────────────
+
+    /// Appends a message to the shared history (Web + Telegram).
+    pub async fn add_chat_message(&self, msg: ChatMessage) {
+        let mut history = self.chat_history.write().await;
+        history.push_back(msg);
+        if history.len() > 50 {
+            history.pop_front();
+        }
+    }
+
+    /// Returns the recent chat history.
+    pub async fn get_chat_history(&self) -> Vec<ChatMessage> {
+        self.chat_history.read().await.iter().cloned().collect()
     }
 }

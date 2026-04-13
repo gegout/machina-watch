@@ -153,6 +153,7 @@ async fn get_status(State(state): State<ApiState>) -> Json<MachineStatus> {
     let latest_snapshot = state.app_state.get_latest_snapshot().await;
     let active_insights = state.app_state.get_insights().await;
     let telegram        = state.app_state.get_telegram_status().await;
+    let chat_history    = state.app_state.get_chat_history().await;
 
     Json(MachineStatus {
         active_ai_provider: provider,
@@ -162,6 +163,7 @@ async fn get_status(State(state): State<ApiState>) -> Json<MachineStatus> {
         latest_snapshot,
         active_insights,
         telegram,
+        chat_history,
     })
 }
 
@@ -171,11 +173,36 @@ async fn chat(
     State(state): State<ApiState>,
     Json(payload): Json<ChatRequest>,
 ) -> Json<AnswerResponse> {
-    // Delegate to the shared chat router (same logic used by Telegram)
+    // 1. Record the user message
+    state.app_state.add_chat_message(crate::types::ChatMessage {
+        timestamp: chrono::Utc::now(),
+        text: payload.question.clone(),
+        is_user: true,
+        channel: "Web UI".to_string(),
+        provider: None,
+    }).await;
+
+    // 2. Delegate to the shared chat router (same logic used by Telegram)
     let answer = crate::chat_router::handle_question(
         &payload.question,
-        state.app_state,
-        state.ai,
+        state.app_state.clone(),
+        state.ai.clone(),
     ).await;
+
+    // 3. Record the agent reply
+    let provider_name = match &answer.source {
+        crate::types::ProviderSource::LocalRules => Some("Local Rules".to_string()),
+        crate::types::ProviderSource::Ollama(m)  => Some(format!("Ollama ({})", m)),
+        crate::types::ProviderSource::OpenAI(m)  => Some(format!("OpenAI ({})", m)),
+    };
+
+    state.app_state.add_chat_message(crate::types::ChatMessage {
+        timestamp: chrono::Utc::now(),
+        text: answer.text.clone(),
+        is_user: false,
+        channel: "Web UI".to_string(),
+        provider: provider_name,
+    }).await;
+
     Json(answer)
 }

@@ -126,8 +126,12 @@ pub async fn run_telegram_loop(
         return;
     }
 
+    // The client timeout MUST be longer than the long-poll timeout (poll_interval_seconds).
+    // Otherwise, the client will drop the connection before Telegram has a chance to respond.
+    let client_timeout = Duration::from_secs(tg_config.poll_interval_seconds + 10);
+    
     let client = Client::builder()
-        .timeout(Duration::from_secs(tg_config.request_timeout_seconds + 5))
+        .timeout(client_timeout)
         .build()
         .expect("Failed to build HTTP client for Telegram");
 
@@ -180,11 +184,30 @@ pub async fn run_telegram_loop(
                     // Count this as a received message
                     app_state.telegram_message_received().await;
 
+                    // Log to shared chat history for Web UI visibility
+                    app_state.add_chat_message(crate::types::ChatMessage {
+                        timestamp: chrono::Utc::now(),
+                        text: text.clone(),
+                        is_user: true,
+                        channel: format!("Telegram (@{})", username),
+                        provider: None,
+                    }).await;
+
                     // ── Dispatch ─────────────────────────────────────────
                     let reply = dispatch(&text, app_state.clone(), ai.clone()).await;
 
                     match send_reply(&client, &token, chat_id, &reply, tg_config.max_message_chars).await {
-                        Ok(()) => app_state.telegram_message_sent().await,
+                        Ok(()) => {
+                            app_state.telegram_message_sent().await;
+                            // Log the reply to shared history
+                            app_state.add_chat_message(crate::types::ChatMessage {
+                                timestamp: chrono::Utc::now(),
+                                text: reply,
+                                is_user: false,
+                                channel: "Telegram".to_string(),
+                                provider: None, // Could be enhanced to track provider in dispatch
+                            }).await;
+                        },
                         Err(e) => {
                             error!("Telegram: failed to send reply to chat_id={}: {}", chat_id, e);
                             app_state.telegram_set_error(&e).await;

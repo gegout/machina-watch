@@ -64,6 +64,7 @@ pub async fn serve_ui() -> impl IntoResponse {
             background: var(--sidebar-bg);
             box-shadow: -2px 0 10px rgba(0,0,0,0.02);
             z-index: 50;
+            overflow-y: auto;
         }
 
         /* Sidebar Panels */
@@ -72,11 +73,12 @@ pub async fn serve_ui() -> impl IntoResponse {
             display: flex;
             flex-direction: column;
             border-bottom: 1px solid var(--border-color);
+            flex-shrink: 0;
         }
         .sidebar-section:last-child { border-bottom: none; }
         .sidebar-section h3 {
             margin: 0 0 16px 0;
-            font-size: 0.9rem;
+            font-size: 0.8rem;
             text-transform: uppercase;
             letter-spacing: 1px;
             color: var(--text-light);
@@ -88,8 +90,6 @@ pub async fn serve_ui() -> impl IntoResponse {
 
         /* Insights Feed */
         #insights-list {
-            overflow-y: auto;
-            max-height: 40vh;
             display: flex;
             flex-direction: column;
             gap: 12px;
@@ -106,27 +106,25 @@ pub async fn serve_ui() -> impl IntoResponse {
         .insight-card.severity-Critical { border-left-color: var(--error-color); background: rgba(199, 22, 43, 0.02); }
         .insight-card.severity-Warning { border-left-color: var(--warning-color); background: rgba(249, 155, 17, 0.02); }
         .insight-card.severity-Info { border-left-color: var(--success-color); }
-        .insight-card .category { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--text-light); margin-bottom: 4px; }
-        .insight-card .summary { font-size: 0.9rem; font-weight: 500; margin-bottom: 4px; }
-        .insight-card .action { font-size: 0.8rem; color: var(--text-light); font-style: italic; }
+        .insight-card .category { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: var(--text-light); margin-bottom: 2px; }
+        .insight-card .summary { font-size: 0.8rem; font-weight: 500; margin-bottom: 4px; }
+        .insight-card .action { font-size: 0.7rem; color: var(--text-light); font-style: italic; }
 
         /* Disk Charts */
         #disk-charts {
             display: flex;
             flex-direction: column;
-            gap: 20px;
-            overflow-y: auto;
-            flex-grow: 1;
+            gap: 12px;
         }
         .disk-meter {
             display: flex;
             align-items: center;
             gap: 16px;
         }
-        .pie-container { position: relative; width: 60px; height: 60px; }
-        .disk-info { flex-grow: 1; }
-        .disk-info .mount { font-size: 0.85rem; font-weight: 700; color: var(--text-dark); }
-        .disk-info .stats { font-size: 0.75rem; color: var(--text-light); }
+        .pie-container { position: relative; width: 40px; height: 40px; flex-shrink: 0; }
+        .disk-info { flex-grow: 1; overflow: hidden; min-width: 0; }
+        .disk-info .mount { font-size: 0.75rem; font-weight: 700; color: var(--text-dark); word-break: break-all; line-height: 1.2; margin-bottom: 2px; }
+        .disk-info .stats { font-size: 0.65rem; color: var(--text-light); }
         
         svg.pie-chart { transform: rotate(-90deg); overflow: visible; }
         circle.bg   { fill: none; stroke: #E5E5E5; stroke-width: 4; }
@@ -354,6 +352,25 @@ pub async fn serve_ui() -> impl IntoResponse {
         .modal-footer { padding: 16px 24px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 12px; }
         .btn-cancel { padding: 10px 20px; border: 1px solid var(--border-color); background: white; border-radius: 4px; cursor: pointer; }
         .btn-save { padding: 10px 20px; border: none; background: var(--ubuntu-orange); color: white; font-weight: 700; border-radius: 4px; cursor: pointer; }
+        
+        .channel-tag { 
+            position: absolute; 
+            top: -10px; 
+            right: 8px; 
+            font-size: 0.55rem; 
+            background: #f1f1f1; 
+            padding: 1px 6px; 
+            border-radius: 8px; 
+            color: #777;
+            border: 1px solid #ddd;
+            z-index: 10;
+            font-weight: 700;
+            text-transform: uppercase;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        .user-msg .channel-tag { right: auto; left: 8px; }
+        .message { position: relative; }
+        .has-tag { padding-top: 18px !important; }
     </style>
 </head>
 <body>
@@ -428,7 +445,7 @@ pub async fn serve_ui() -> impl IntoResponse {
                     <!-- Dynamic Insights -->
                 </div>
             </div>
-            <div class="sidebar-section" style="flex-grow: 1;">
+            <div class="sidebar-section">
                 <h3>Storage Volumes <span class="section-icon">📁</span></h3>
                 <div id="disk-charts">
                     <!-- Dynamic Disk Charts -->
@@ -461,6 +478,7 @@ pub async fn serve_ui() -> impl IntoResponse {
         const settingsContent = document.getElementById('settings-form-content');
         let currentChain = [];
         let currentConfig = {};
+        const renderedMessageIds = new Set();
 
         inputBox.addEventListener('keypress', (e) => { if(e.key === 'Enter') handleSend(); });
 
@@ -560,6 +578,36 @@ pub async fn serve_ui() -> impl IntoResponse {
                         </div>
                     </div>
                 </div>
+
+                <div class="setting-section">
+                    <h4>Telegram Bot</h4>
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="cfg-tg-enabled" ${currentConfig.telegram?.enabled ? 'checked' : ''}>
+                        <label>Enable Telegram Bot</label>
+                    </div>
+                    <div class="form-group">
+                        <label>Bot Token (supports env:VAR_NAME)</label>
+                        <input type="text" id="cfg-tg-token" value="${currentConfig.telegram?.bot_token || ''}">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Poll Interval (sec)</label>
+                            <input type="number" id="cfg-tg-poll" value="${currentConfig.telegram?.poll_interval_seconds || 25}">
+                        </div>
+                        <div class="form-group">
+                            <label>Timeout (sec)</label>
+                            <input type="number" id="cfg-tg-timeout" value="${currentConfig.telegram?.request_timeout_seconds || 20}">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Allowed User IDs (comma-separated)</label>
+                        <input type="text" id="cfg-tg-users" value="${(currentConfig.telegram?.allowed_user_ids || []).join(', ')}">
+                    </div>
+                    <div class="form-group">
+                        <label>Allowed Chat IDs (comma-separated)</label>
+                        <input type="text" id="cfg-tg-chats" value="${(currentConfig.telegram?.allowed_chat_ids || []).join(', ')}">
+                    </div>
+                </div>
             `;
         }
 
@@ -621,6 +669,17 @@ pub async fn serve_ui() -> impl IntoResponse {
                         api_key: document.getElementById('cfg-openai-api_key').value,
                         model: document.getElementById('cfg-openai-model').value,
                     }
+                },
+                telegram: {
+                    ...currentConfig.telegram,
+                    enabled: document.getElementById('cfg-tg-enabled').checked,
+                    bot_token: document.getElementById('cfg-tg-token').value,
+                    poll_interval_seconds: parseInt(document.getElementById('cfg-tg-poll').value),
+                    request_timeout_seconds: parseInt(document.getElementById('cfg-tg-timeout').value),
+                    allowed_user_ids: document.getElementById('cfg-tg-users').value.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n)),
+                    allowed_chat_ids: document.getElementById('cfg-tg-chats').value.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n)),
+                    max_message_chars: currentConfig.telegram?.max_message_chars || 4000,
+                    mode: currentConfig.telegram?.mode || "polling"
                 }
             };
 
@@ -703,6 +762,18 @@ pub async fn serve_ui() -> impl IntoResponse {
 
                 const totalGB  = (d.total_bytes / (1024**3)).toFixed(1);
                 const freeGB   = (d.available_bytes / (1024**3)).toFixed(1);
+                
+                // Truncate long mount paths (e.g. UUIDs in /media)
+                let displayMount = d.mount_point;
+                if (displayMount.length > 30) {
+                    const parts = displayMount.split('/');
+                    const last = parts[parts.length - 1];
+                    if (last.length > 20) {
+                        displayMount = '.../' + last.substring(0, 8) + '...' + last.substring(last.length - 8);
+                    } else {
+                        displayMount = '.../' + last;
+                    }
+                }
 
                 return `
                     <div class="disk-meter">
@@ -716,7 +787,7 @@ pub async fn serve_ui() -> impl IntoResponse {
                             </svg>
                         </div>
                         <div class="disk-info">
-                            <div class="mount">${d.mount_point}</div>
+                            <div class="mount" title="${d.mount_point}">${displayMount}</div>
                             <div class="stats">${totalGB} GB Total · ${freeGB} GB Free</div>
                         </div>
                     </div>
@@ -736,6 +807,22 @@ pub async fn serve_ui() -> impl IntoResponse {
                 if (JSON.stringify(currentChain) !== JSON.stringify(data.provider_chain)) {
                     currentChain = data.provider_chain;
                     renderPills();
+                }
+
+                // Update Chat History
+                if (data.chat_history) {
+                    let added = false;
+                    data.chat_history.forEach(msg => {
+                        const id = msg.timestamp + msg.text;
+                        if (!renderedMessageIds.has(id)) {
+                            appendMessage(msg.text, msg.is_user, msg.provider, msg.channel, msg.timestamp);
+                            renderedMessageIds.add(id);
+                            added = true;
+                        }
+                    });
+                    if (added) {
+                        chatArea.scrollTop = chatArea.scrollHeight;
+                    }
                 }
             } catch (e) { console.error("Status update failed", e); }
         }
@@ -781,7 +868,12 @@ pub async fn serve_ui() -> impl IntoResponse {
             if (!question) return;
             inputBox.value = '';
             
-            appendMessage(question, true);
+            // We NO LONGER append manually here to avoid double-rendering if the poll is fast.
+            // Actually, for better UX we SHOULD append, but we must add to renderedMessageIds instantly.
+            // But we don't have the timestamp yet.
+            // Solution: The poll will catch it. If we want instant, we'd need fake IDs.
+            // Let's rely on the 5s poll for now, or append with a temporary ID.
+            
             resetPillStates();
             
             // Start the thinking animation - realistically we don't know the exact timing,
@@ -825,10 +917,19 @@ pub async fn serve_ui() -> impl IntoResponse {
             }
         }
 
-        function appendMessage(text, isUser, source) {
+        function appendMessage(text, isUser, source, channel, timestamp) {
             const div = document.createElement('div');
             div.className = 'message ' + (isUser ? 'user-msg' : 'system-msg');
+            if (channel && channel !== "Web UI") div.classList.add('has-tag');
             div.textContent = text;
+            
+            if (channel && channel !== "Web UI") {
+                const tag = document.createElement('div');
+                tag.className = 'channel-tag';
+                tag.textContent = channel;
+                div.appendChild(tag);
+            }
+
             if (source) {
                 const s = document.createElement('span');
                 s.className = 'sys-source';
@@ -836,6 +937,12 @@ pub async fn serve_ui() -> impl IntoResponse {
                 div.appendChild(s);
             }
             chatArea.appendChild(div);
+            
+            if (timestamp) {
+                const id = timestamp + text;
+                renderedMessageIds.add(id);
+            }
+            
             chatArea.scrollTop = chatArea.scrollHeight;
         }
 

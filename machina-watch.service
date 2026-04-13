@@ -1,0 +1,19 @@
+[Unit]
+Description=Machina-Watch Background Agent
+After=network.target
+
+[Service]
+Type=simple
+# Optionally source environment variables for the OpenAI API Key
+# EnvironmentFile=-%h/.machina-watch/env
+ExecStart=%h/.cargo/bin/machina-watch
+Restart=on-failure
+RestartSec=5
+
+# Restrict resources to ensure lightweight operation
+MemoryHigh=250M
+MemoryMax=500M
+CPUWeight=20
+
+[Install]
+WantedBy=default.target

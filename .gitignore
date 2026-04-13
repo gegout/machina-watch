@@ -1,0 +1,40 @@
+# ─── Rust build artifacts ─────────────────────────────────────────────────
+/target/
+**/*.rs.bk
+*.pdb
+
+# ─── Cargo lock (keep for binaries, exclude for pure libraries) ───────────
+# Cargo.lock is intentionally tracked for this binary crate.
+
+# ─── Runtime state & logs (user-machine-specific, never commit) ───────────
+logs/
+*.log
+state/
+.machina-watch/
+
+# ─── Secrets & environment overrides ─────────────────────────────────────
+.env
+.env.*
+config.toml         # real runtime config (may contain API keys)
+# A safe template is committed as config.example.toml instead
+
+# ─── Temp & debug artefacts ───────────────────────────────────────────────
+errors.txt
+
+# ─── macOS ────────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# ─── IDEs ─────────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ─── Linux packaging ──────────────────────────────────────────────────────
+*.snap
+prime/
+stage/
+parts/

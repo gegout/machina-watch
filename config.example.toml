@@ -1,0 +1,36 @@
+# machina-watch · example configuration
+# ─────────────────────────────────────────────────────────────────────────────
+# Copy this file to ~/.machina-watch/config.toml and fill in your own values.
+# The real config.toml is excluded from git to protect credentials.
+# ─────────────────────────────────────────────────────────────────────────────
+
+port                          = 8765
+scan_interval_seconds         = 15
+config_reload_interval_seconds = 10
+log_check_interval_seconds    = 60
+state_retention_minutes       = 60
+max_log_events_kept           = 500
+enable_kernel_logs            = true
+enable_system_logs            = true
+top_n_processes               = 10
+disk_warning_threshold_percent   = 85.0
+memory_warning_threshold_percent = 85.0
+swap_warning_threshold_percent   = 60.0
+log_level                     = "info"
+
+[ai]
+enabled                  = false
+try_openai_first         = false
+request_timeout_seconds  = 60
+max_context_events       = 30
+max_context_chars        = 12000
+cache_ttl_seconds        = 60
+allow_external_calls     = false
+
+[ai.ollama]
+base_url = "http://127.0.0.1:11434/v1"
+model    = "gemma4:e2b"
+
+# [ai.openai]
+# api_key = "sk-..."          # or use "env:OPENAI_API_KEY" to read from environment
+# model   = "gpt-4o"

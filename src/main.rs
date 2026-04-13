@@ -15,13 +15,17 @@
 
 // Import project modules
 mod ai;
+mod authz;
 mod chat_api;
+mod chat_router;
 mod config;
 mod daemon;
 mod insights;
 mod logs;
 mod scanner;
 mod state;
+mod telegram;
+mod telegram_utils;
 mod types;
 mod web_ui;
 
@@ -65,7 +69,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 6. Create the state package required by the Web API handlers
     let api_state = chat_api::ApiState {
         app_state: app_state.clone(),
-        ai: ai_provider,
+        ai: ai_provider.clone(),   // clone here so ai_provider stays available for Telegram
         config_path: config_path.clone(),
     };
 
@@ -87,7 +91,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         daemon::run_config_reload_loop(reload_state, reload_path).await;
     });
 
-    // 10. Start the Web Server
+    // 10. Spawn the Telegram Bot loop (if configured and enabled)
+    // Runs as an independent async task — web UI keeps working even if Telegram fails.
+    {
+        let tg_cfg = app_state.config.read().await.telegram.clone();
+        if let Some(cfg) = tg_cfg {
+            if cfg.enabled {
+                let tg_state = app_state.clone();
+                let tg_ai    = ai_provider.clone();
+                tokio::spawn(async move {
+                    telegram::run_telegram_loop(cfg, tg_state, tg_ai).await;
+                });
+                info!("Telegram bot task spawned");
+            } else {
+                info!("Telegram: disabled in config, skipping");
+            }
+        }
+    }
+
+    // 11. Start the Web Server
     // The UI will be available at http://127.0.0.1:8765 (by default)
     let addr = format!("127.0.0.1:{}", port);
     info!("Starting local web UI on http://{}", addr);

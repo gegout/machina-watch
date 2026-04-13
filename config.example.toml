@@ -34,3 +34,23 @@ model    = "gemma4:e2b"
 # [ai.openai]
 # api_key = "sk-..."          # or use "env:OPENAI_API_KEY" to read from environment
 # model   = "gpt-4o"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Telegram Bot (optional — disabled by default)
+# ─────────────────────────────────────────────────────────────────────────────
+# To enable:
+#   1. Create a bot with BotFather on Telegram (/newbot)
+#   2. Copy the bot token to TELEGRAM_BOT_TOKEN env var (or paste directly below)
+#   3. Find your Telegram user ID (see README for instructions)
+#   4. Add your user ID to allowed_user_ids
+#   5. Set enabled = true
+#
+# [telegram]
+# enabled                 = true
+# bot_token               = "env:TELEGRAM_BOT_TOKEN"   # never commit a real token
+# mode                    = "polling"
+# poll_interval_seconds   = 25    # long-polling window (1–30 recommended)
+# allowed_user_ids        = [123456789]   # your Telegram user ID
+# allowed_chat_ids        = []            # optional: allow a group chat ID
+# max_message_chars       = 4000          # Telegram max is 4096
+# request_timeout_seconds = 20

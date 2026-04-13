@@ -103,10 +103,106 @@ To run permanently in the background under your user:
    systemctl --user status machina-watch.service
    journalctl --user -fu machina-watch.service
    ```
-   *(Note: The internal rotating logs will ALSO be available at `~/.machina-watch/logs/`)*
+
+---
+
+## Telegram Interface
+
+machina-watch can optionally act as a **Telegram bot**, giving you a secure mobile chat interface to your machine — alongside the existing local web UI.
+
+Both channels share the same AI pipeline and system data.
+
+### Security — private by default
+
+Telegram access uses an **explicit allowlist**. The bot answers **no one** unless their Telegram user ID or chat ID is listed in your config. Unknown senders receive a denial message with zero system details. Unauthorized attempts are logged.
+
+The bot token must **never** be committed to source control. Use an environment variable reference.
+
+### Step 1 — Create a bot with BotFather
+
+1. Open Telegram and search for **@BotFather**
+2. Send `/newbot` and follow the prompts (choose a name and username)
+3. Copy the bot token — it looks like `123456789:ABCdef...`
+
+### Step 2 — Store the token securely
+
+```bash
+# Add to your shell profile (~/.bashrc or ~/.profile)
+export TELEGRAM_BOT_TOKEN="123456789:ABCdefGHI..."
+
+# Reload your shell
+source ~/.bashrc
+```
+
+Or if running under systemd, add to the service environment:
+```bash
+systemctl --user edit machina-watch.service
+# Add:
+# [Service]
+# Environment="TELEGRAM_BOT_TOKEN=123456789:ABCdef..."
+```
+
+### Step 3 — Find your Telegram user ID
+
+Send any message to **@userinfobot** on Telegram. It will reply with your numeric user ID (e.g. `123456789`).
+
+### Step 4 — Configure machina-watch
+
+Add this section to `~/.machina-watch/config.toml`:
+
+```toml
+[telegram]
+enabled                 = true
+bot_token               = "env:TELEGRAM_BOT_TOKEN"
+mode                    = "polling"
+poll_interval_seconds   = 25
+allowed_user_ids        = [123456789]   # ← your Telegram user ID
+allowed_chat_ids        = []
+max_message_chars       = 4000
+request_timeout_seconds = 20
+```
+
+Config is **hot-reloaded** — no restart needed after editing.
+
+### Step 5 — Send your first message
+
+Start machina-watch and open a chat with your bot. Try:
+
+| Command | Response |
+|---------|----------|
+| `/start` | Welcome message and command list |
+| `/status` | Overall machine health |
+| `/cpu` | CPU usage and top consumers |
+| `/memory` | RAM and swap pressure |
+| `/disk` | All storage volumes with free space |
+| `/logs` | Recent critical journal errors |
+| `/changes` | Recent metric deltas across scans |
+| `/optimize` | Top actionable recommendations |
+| `/provider` | Active AI provider chain |
+| _Any question_ | Routed to local rules or AI |
+
+**Example:**
+> "Why is my machine slow?"
+> "Is anything crash-looping?"
+> "What's using all the memory?"
+
+### How polling works
+
+machina-watch uses **long-polling** (no public HTTPS endpoint required). It calls Telegram's `getUpdates` API, waits up to `poll_interval_seconds` for new messages, processes them, then loops. This is efficient and works behind any firewall or NAT.
+
+### Disabling Telegram
+
+Set `enabled = false` in the `[telegram]` section, or remove the section entirely. The local web UI is completely unaffected.
+
+### Architecture note
+
+Both the web UI and Telegram share the same answer engine (`chat_router::handle_question`). No logic is duplicated — Telegram is a second transport, not a second brain.
+
+---
 
 ## Future Improvements
 
 - **Sparkline trends**: Include lightweight array tracks for load average and memory to render SVG sparklines in the UI.
 - **cgroup integrations**: Read `/sys/fs/cgroup` natively for docker container health checks if present.
 - **Persistent Cursor Tracking**: Use a robust checkpoint for `journalctl` to not double-read error events if heavy log storms occur.
+- **Telegram webhook mode**: Optional HTTPS webhook support for low-latency deployments behind a reverse proxy.

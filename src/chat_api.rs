@@ -169,24 +169,11 @@ async fn chat(
     State(state): State<ApiState>,
     Json(payload): Json<ChatRequest>,
 ) -> Json<AnswerResponse> {
-    // 1. Get the most recent system metrics
-    let snapshot = match state.app_state.get_latest_snapshot().await {
-        Some(s) => s,
-        None => return Json(AnswerResponse {
-            text: "No system snapshot available yet. Please wait a moment.".to_string(),
-            source: crate::types::ProviderSource::LocalRules,
-        }),
-    };
-    
-    // 2. Get the current derived system insights
-    let insights = state.app_state.get_insights().await;
-    
-    // 3. Clone the config for the AI provider
-    let config = state.app_state.config.read().await.clone();
-
-    // 4. Perform the AI analysis
-    let (text, source) = state.ai.ask(&payload.question, &snapshot, &insights, &config).await;
-
-    // 5. Return the answer and meta-info about which LLM answered
-    Json(AnswerResponse { text, source })
+    // Delegate to the shared chat router (same logic used by Telegram)
+    let answer = crate::chat_router::handle_question(
+        &payload.question,
+        state.app_state,
+        state.ai,
+    ).await;
+    Json(answer)
 }

@@ -48,6 +48,8 @@ pub struct Config {
     pub log_level: String,
     /// AI-specific configuration
     pub ai: AiConfig,
+    /// Telegram bot configuration (optional — disabled by default)
+    pub telegram: Option<TelegramConfig>,
 }
 
 /// Configuration for AI features and providers.
@@ -95,6 +97,57 @@ pub struct OpenAiConfig {
     pub organization: Option<String>,
 }
 
+/// Configuration for the Telegram Bot interface.
+/// The bot token must never be committed to source control.
+/// Use `"env:TELEGRAM_BOT_TOKEN"` to read it from the environment.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TelegramConfig {
+    /// Enable or disable the Telegram interface entirely
+    pub enabled: bool,
+    /// Bot token from BotFather — use "env:VAR" to read from environment
+    pub bot_token: String,
+    /// Polling mode (only "polling" is supported in v1)
+    pub mode: String,
+    /// How many seconds each getUpdates long-poll request waits
+    pub poll_interval_seconds: u64,
+    /// Telegram user IDs allowed to chat with the bot
+    pub allowed_user_ids: Vec<i64>,
+    /// Telegram chat IDs allowed to receive bot replies (groups, channels)
+    pub allowed_chat_ids: Vec<i64>,
+    /// Maximum characters per Telegram message (Telegram limit is 4096)
+    pub max_message_chars: usize,
+    /// HTTP request timeout when calling the Telegram API
+    pub request_timeout_seconds: u64,
+}
+
+impl TelegramConfig {
+    /// Validates the Telegram configuration at startup.
+    /// Returns an error string describing what is wrong, or Ok(()) if valid.
+    pub fn validate(&self, resolved_token: &str) -> Result<(), String> {
+        if !self.enabled { return Ok(()); }
+
+        if resolved_token.is_empty() {
+            return Err("telegram.bot_token is empty or the env var could not be resolved".to_string());
+        }
+        if self.poll_interval_seconds == 0 {
+            return Err("telegram.poll_interval_seconds must be >= 1".to_string());
+        }
+        if self.allowed_user_ids.is_empty() && self.allowed_chat_ids.is_empty() {
+            return Err(
+                "telegram.allowed_user_ids and allowed_chat_ids are both empty — \
+                 nobody can access the bot (add at least one user ID)".to_string()
+            );
+        }
+        if self.mode != "polling" {
+            return Err(format!(
+                "telegram.mode '{}' is not supported; only 'polling' is available",
+                self.mode
+            ));
+        }
+        Ok(())
+    }
+}
+
 impl Default for Config {
     /// Provides sensible defaults for a new installation.
     fn default() -> Self {
@@ -126,6 +179,8 @@ impl Default for Config {
                 }),
                 openai: None,
             },
+            // Telegram is disabled by default — requires explicit configuration
+            telegram: None,
         }
     }
 }

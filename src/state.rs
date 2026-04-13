@@ -62,6 +62,12 @@ impl AppState {
         self.snapshots.read().await.back().cloned()
     }
 
+    /// Returns the N most recent snapshots in newest-first order.
+    /// Used by the Telegram /changes command to compute metric deltas.
+    pub async fn get_recent_snapshots(&self, n: usize) -> Vec<Snapshot> {
+        self.snapshots.read().await.iter().rev().take(n).cloned().collect()
+    }
+
     /// Replaces the current set of system insights with fresh ones.
     pub async fn update_insights(&self, new_insights: Vec<Insight>) {
         let mut insights = self.insights.write().await;

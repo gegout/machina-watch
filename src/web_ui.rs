@@ -26,6 +26,7 @@ pub async fn serve_ui() -> impl IntoResponse {
             --error-color: #C7162B;
             --warning-color: #F99B11;
             --thinking-color: #F99B11;
+            --telegram-color: #0088cc;
         }
         
         * { box-sizing: border-box; }
@@ -144,6 +145,23 @@ pub async fn serve_ui() -> impl IntoResponse {
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
             z-index: 100;
         }
+        .header-stats {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.75rem;
+            padding: 2px 8px;
+            border-radius: 12px;
+            background: rgba(255,255,255,0.1);
+        }
+        .dot { width: 8px; height: 8px; border-radius: 50%; }
+        .dot.active { background: #4CAF50; box-shadow: 0 0 5px #4CAF50; }
+        .dot.inactive { background: var(--error-color); }
         .logo {
             font-weight: 300;
             font-size: 1.5rem;
@@ -341,7 +359,11 @@ pub async fn serve_ui() -> impl IntoResponse {
 <body>
     <header>
         <div class="logo">MACHINA<b>WATCH</b></div>
-        <div style="display: flex; align-items: center; gap: 20px;">
+        <div class="header-stats">
+            <div id="tg-header-status" class="status-badge" style="display:none;">
+                <div class="dot" id="tg-dot"></div>
+                <span>TG BOT</span>
+            </div>
             <div id="uptime-display" style="font-size: 0.8rem; font-weight: 300;">Uptime: ...</div>
             <button class="settings-toggle" onclick="toggleSettings()" title="Settings">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41l-0.36,2.54c-0.59,0.24-1.13,0.57-1.62,0.94l-2.39-0.96c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.81,11.69,4.81,12c0,0.31,0.02,0.65,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>
@@ -377,6 +399,29 @@ pub async fn serve_ui() -> impl IntoResponse {
         </div>
 
         <div class="right-sidebar">
+            <div class="sidebar-section" id="telegram-sidebar" style="display:none; background: linear-gradient(to bottom, rgba(0,136,204,0.03), transparent);">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                    <h3 style="margin:0; color:var(--telegram-color);">Telegram Bot <span class="section-icon">✈️</span></h3>
+                    <div id="tg-conn-status" style="font-size:0.7rem; font-weight:700;">OFFLINE</div>
+                </div>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:12px;">
+                    <div class="stat-mini">
+                        <div class="label">Received</div>
+                        <div id="tg-recv" class="val">0</div>
+                    </div>
+                    <div class="stat-mini">
+                        <div class="label">Sent</div>
+                        <div id="tg-sent" class="val">0</div>
+                    </div>
+                </div>
+                <div id="tg-last-act" style="font-size:0.7rem; color:var(--text-light);">No activity yet.</div>
+                <div id="tg-error" style="font-size:0.7rem; color:var(--error-color); margin-top:8px; display:none;"></div>
+            </div>
+            <style>
+                .stat-mini { background: #F9F9F9; padding: 8px; border-radius: 4px; border: 1px solid #EEE; }
+                .stat-mini .label { font-size: 0.65rem; text-transform: uppercase; color: var(--text-light); }
+                .stat-mini .val { font-size: 1.1rem; font-weight: 700; color: var(--telegram-color); }
+            </style>
             <div class="sidebar-section">
                 <h3>Insights & Alerts <span class="section-icon">⬤</span></h3>
                 <div id="insights-list">
@@ -596,6 +641,46 @@ pub async fn serve_ui() -> impl IntoResponse {
         }
 
         function updateSidebar(status) {
+            // Update Telegram Panel
+            const tgPanel = document.getElementById('telegram-sidebar');
+            const tgHeader = document.getElementById('tg-header-status');
+            if (status.telegram && status.telegram.enabled) {
+                tgPanel.style.display = 'block';
+                tgHeader.style.display = 'flex';
+                
+                const dot = document.getElementById('tg-dot');
+                const connText = document.getElementById('tg-conn-status');
+                if (status.telegram.connected) {
+                    dot.className = 'dot active';
+                    connText.textContent = 'ONLINE';
+                    connText.style.color = 'var(--success-color)';
+                } else {
+                    dot.className = 'dot inactive';
+                    connText.textContent = 'ERROR';
+                    connText.style.color = 'var(--error-color)';
+                }
+
+                document.getElementById('tg-recv').textContent = status.telegram.messages_received;
+                document.getElementById('tg-sent').textContent = status.telegram.messages_sent;
+                
+                const lastRecv = status.telegram.last_received_at;
+                if (lastRecv) {
+                    const d = new Date(lastRecv);
+                    document.getElementById('tg-last-act').textContent = 'Last message: ' + d.toLocaleTimeString();
+                }
+
+                const err = document.getElementById('tg-error');
+                if (status.telegram.last_error) {
+                    err.textContent = status.telegram.last_error;
+                    err.style.display = 'block';
+                } else {
+                    err.style.display = 'none';
+                }
+            } else {
+                tgPanel.style.display = 'none';
+                tgHeader.style.display = 'none';
+            }
+
             if (!status.latest_snapshot) return;
 
             // 1. Update Insights

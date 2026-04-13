@@ -82,21 +82,57 @@ pub enum InsightSeverity {
     Critical,
 }
 
-/// The full status payload returned to the Web UI.
+/// Live status of the Telegram bot interface.
+/// Included in every /api/status response so the web UI can display it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TelegramStatus {
+    /// Whether Telegram is configured and enabled in config
+    pub enabled: bool,
+    /// Whether the last poll to the Telegram API succeeded
+    pub connected: bool,
+    /// Total messages received from Telegram since daemon start
+    pub messages_received: u64,
+    /// Total replies sent back to Telegram since daemon start
+    pub messages_sent: u64,
+    /// Timestamp of the last received message, or null
+    pub last_received_at: Option<DateTime<Utc>>,
+    /// Timestamp of the last sent reply, or null
+    pub last_sent_at: Option<DateTime<Utc>>,
+    /// Description of the last Telegram API error, or null if healthy
+    pub last_error: Option<String>,
+}
+
+impl Default for TelegramStatus {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            connected: false,
+            messages_received: 0,
+            messages_sent: 0,
+            last_received_at: None,
+            last_sent_at: None,
+            last_error: None,
+        }
+    }
+}
+
+/// The full status payload returned to the Web UI on every /api/status poll.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MachineStatus {
     /// String describing the active model/provider chain
     pub active_ai_provider: String,
-    /// The sequence of providers used for fallback (e.g. ["Ollama (gemma4:e2b)", "OpenAI (gpt-4o)", "Local Rules"])
+    /// The sequence of providers used for fallback resolution
     pub provider_chain: Vec<String>,
-    /// How often the daemon scans
+    /// How often the daemon scans (seconds)
     pub current_scan_interval_sec: u64,
-    /// Uptime in seconds
+    /// Daemon uptime in seconds
     pub daemon_uptime_sec: u64,
-    /// The most recent system data
+    /// The most recent system data snapshot
     pub latest_snapshot: Option<Snapshot>,
     /// All currently active alerts/insights
     pub active_insights: Vec<Insight>,
+    /// Live Telegram bot connection status and counters
+    pub telegram: TelegramStatus,
 }
 
 /// The response from an AI query.

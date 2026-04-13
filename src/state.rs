@@ -12,7 +12,7 @@
 // └─────────────────────────────────────────────────────────────────────────┘
 
 use crate::config::Config;
-use crate::types::{Insight, Snapshot};
+use crate::types::{Insight, Snapshot, TelegramStatus};
 use chrono::{DateTime, Utc};
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -31,6 +31,8 @@ pub struct AppState {
     pub snapshots: RwLock<VecDeque<Snapshot>>,
     /// The most recently derived system insights (warnings, healthy status, etc.)
     pub insights: RwLock<Vec<Insight>>,
+    /// Live Telegram bot stats — updated by the Telegram polling loop
+    pub telegram_status: RwLock<TelegramStatus>,
 }
 
 impl AppState {
@@ -41,17 +43,16 @@ impl AppState {
             start_time: Utc::now(),
             snapshots: RwLock::new(VecDeque::new()),
             insights: RwLock::new(Vec::new()),
+            telegram_status: RwLock::new(TelegramStatus::default()),
         })
     }
 
     /// Appends a new system snapshot to the history and prunes old data.
     pub async fn add_snapshot(&self, snapshot: Snapshot) {
-        // Calculate how many snapshots we should keep based on retention settings
-        let max_snapshots = self.config.read().await.state_retention_minutes as usize * 60 / self.config.read().await.scan_interval_seconds.max(1) as usize;
+        let max_snapshots = self.config.read().await.state_retention_minutes as usize * 60
+            / self.config.read().await.scan_interval_seconds.max(1) as usize;
         let mut snaps = self.snapshots.write().await;
         snaps.push_back(snapshot);
-        
-        // Remove oldest entries if we exceed the limit
         while snaps.len() > max_snapshots.max(10) {
             snaps.pop_front();
         }
@@ -79,7 +80,7 @@ impl AppState {
         self.insights.read().await.clone()
     }
 
-    /// Updates the global configuration. 
+    /// Updates the global configuration.
     /// Used by the hot-reloading loop.
     pub async fn update_config(&self, new_config: Config) {
         let mut config = self.config.write().await;
@@ -87,5 +88,42 @@ impl AppState {
             info!("Configuration changed and reloaded: {:#?}", new_config);
             *config = new_config;
         }
+    }
+
+    // ── Telegram stats helpers ────────────────────────────────────────────
+
+    /// Called once by the Telegram loop when it successfully starts polling.
+    pub async fn telegram_set_connected(&self, enabled: bool) {
+        let mut s = self.telegram_status.write().await;
+        s.enabled = enabled;
+        s.connected = true;
+        s.last_error = None;
+    }
+
+    /// Called when a message is received from an authorized Telegram user.
+    pub async fn telegram_message_received(&self) {
+        let mut s = self.telegram_status.write().await;
+        s.messages_received += 1;
+        s.last_received_at = Some(Utc::now());
+    }
+
+    /// Called when a reply is successfully sent to Telegram.
+    pub async fn telegram_message_sent(&self) {
+        let mut s = self.telegram_status.write().await;
+        s.messages_sent += 1;
+        s.last_sent_at = Some(Utc::now());
+    }
+
+    /// Called when a Telegram API call fails.
+    pub async fn telegram_set_error(&self, err: &str) {
+        let mut s = self.telegram_status.write().await;
+        s.connected = false;
+        // Truncate to avoid storing huge error strings
+        s.last_error = Some(err.chars().take(200).collect());
+    }
+
+    /// Returns a snapshot of the current Telegram status.
+    pub async fn get_telegram_status(&self) -> TelegramStatus {
+        self.telegram_status.read().await.clone()
     }
 }

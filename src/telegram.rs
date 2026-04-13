@@ -137,17 +137,23 @@ pub async fn run_telegram_loop(
         tg_config.allowed_user_ids.len(),
         tg_config.allowed_chat_ids.len());
 
+    // Mark bot as enabled in the shared state (shown in web UI)
+    app_state.telegram_set_connected(true).await;
+
     let mut offset: i64 = 0;
 
     loop {
         match poll_updates(&client, &token, offset, poll_timeout).await {
             Ok(updates) => {
+                // First successful poll = confirmed connected
+                app_state.telegram_set_connected(true).await;
+
                 for update in updates {
                     offset = update.update_id + 1;
 
                     let msg = match update.message {
                         Some(m) => m,
-                        None => continue, // non-message update (channel post, etc.)
+                        None => continue,
                     };
 
                     let user_id  = msg.from.as_ref().map(|u| u.id).unwrap_or(0);
@@ -164,28 +170,31 @@ pub async fn run_telegram_loop(
                         &tg_config.allowed_user_ids,
                         &tg_config.allowed_chat_ids,
                     ) {
-                        warn!("Telegram: unauthorized access attempt — user_id={} chat_id={}", user_id, chat_id);
-                        // Send a minimal denial with no system details
+                        warn!("Telegram: unauthorized attempt — user_id={} chat_id={}", user_id, chat_id);
                         let _ = send_reply(&client, &token, chat_id, UNAUTHORIZED, tg_config.max_message_chars).await;
                         continue;
                     }
 
                     info!("Telegram: message from @{} (user_id={}): {:?}", username, user_id, &text[..text.len().min(80)]);
 
-                    // ── Dispatch ─────────────────────────────────────────
-                    let reply = dispatch(
-                        &text,
-                        app_state.clone(),
-                        ai.clone(),
-                    ).await;
+                    // Count this as a received message
+                    app_state.telegram_message_received().await;
 
-                    if let Err(e) = send_reply(&client, &token, chat_id, &reply, tg_config.max_message_chars).await {
-                        error!("Telegram: failed to send reply to chat_id={}: {}", chat_id, e);
+                    // ── Dispatch ─────────────────────────────────────────
+                    let reply = dispatch(&text, app_state.clone(), ai.clone()).await;
+
+                    match send_reply(&client, &token, chat_id, &reply, tg_config.max_message_chars).await {
+                        Ok(()) => app_state.telegram_message_sent().await,
+                        Err(e) => {
+                            error!("Telegram: failed to send reply to chat_id={}: {}", chat_id, e);
+                            app_state.telegram_set_error(&e).await;
+                        }
                     }
                 }
             }
             Err(e) => {
                 error!("Telegram: getUpdates failed: {} — backing off 10s", e);
+                app_state.telegram_set_error(&e).await;
                 tokio::time::sleep(Duration::from_secs(10)).await;
             }
         }

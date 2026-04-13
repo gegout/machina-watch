@@ -152,6 +152,7 @@ async fn get_status(State(state): State<ApiState>) -> Json<MachineStatus> {
     // Fetch latest data from the state manager
     let latest_snapshot = state.app_state.get_latest_snapshot().await;
     let active_insights = state.app_state.get_insights().await;
+    let telegram        = state.app_state.get_telegram_status().await;
 
     Json(MachineStatus {
         active_ai_provider: provider,
@@ -160,6 +161,7 @@ async fn get_status(State(state): State<ApiState>) -> Json<MachineStatus> {
         daemon_uptime_sec: uptime,
         latest_snapshot,
         active_insights,
+        telegram,
     })
 }
 
